@@ -216,6 +216,6 @@
   <node pkg="jsk_2025_05_kashiwagi" type="atekko_speech_trigger.py" name="atekko_speech_trigger" output="screen"/>
 
   <!-- atekko qr code -->
-  <node pkg="jsk_2025_05_kashiwagi" type="atekko_.py" name="atekko_theme_hint_qr_input.py" output="screen"/>
+  <node pkg="jsk_2025_05_kashiwagi" type="atekko_theme_hint_qr_input.py" name="atekko_theme_hint_qr_input" output="screen"/>
   
 </launch>
