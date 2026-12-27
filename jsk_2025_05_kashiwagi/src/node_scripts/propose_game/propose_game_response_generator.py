@@ -15,6 +15,8 @@ class ResponseGenerator:
         rospy.init_node("propose_game_response_generator")
         rospy.sleep(1)
         self.json_path = os.path.join(os.path.dirname(__file__), "propose_game_word_card.json")
+        # カードの言葉を使ったルール. 著作権のため git に入れず, bash/download_data.sh で取得する
+        self.rules_path = os.path.join(os.path.dirname(__file__), "propose_game_card_rules.json")
         self.path_to_pkg = rospkg.RosPack().get_path("jsk_2025_05_kashiwagi")
         self.tmp_response_path = os.path.join(self.path_to_pkg, "data", "tmp", "tmp_response.txt")
         self.last_qr_distance = None
@@ -28,15 +30,6 @@ class ResponseGenerator:
         self.child_safe_mode = True
         self.child_blocked_ids = {512, 632, 635, 638}
 
-        self.initial_cards = {
-            "group1":[{"id":"group1-a","text":"{君|きみ}にとって"},{"id":"group1-b","text":"{君|きみ}の"},{"id":"group1-c","text":"{君|きみ}と"},{"id":"group1-d","text":"{君|きみ}だけの"},{"id":"group1-e","text":"{君|きみ}を"}],
-            "group2":[{"id":"group2-a","text":"僕にとって"},{"id":"group2-b","text":"僕の"},{"id":"group2-c","text":"僕と"},{"id":"group2-d","text":"僕だけの"},{"id":"group2-e","text":"僕を"}],
-            "group3":[{"id":"group3-a","text":"僕に"},{"id":"group3-b","text":"僕"},{"id":"group3-c","text":"僕が"},{"id":"group3-d","text":"僕も"},{"id":"group3-e","text":"僕は"}],
-            "group4":[{"id":"group4-a","text":"{君|きみ}に"},{"id":"group4-b","text":"{君|きみ}"},{"id":"group4-c","text":"{君|きみ}が"},{"id":"group4-d","text":"{君|きみ}も"},{"id":"group4-e","text":"{君|きみ}は"}],
-            "group5":[{"id":"group5-a","text":"だけの"},{"id":"group5-b","text":"に"},{"id":"group5-c","text":"を"},{"id":"group5-d","text":"より"},{"id":"group5-e","text":"が"},{"id":"group5-f","text":"と"},{"id":"group5-g","text":"は"},{"id":"group5-h","text":"の"}],
-            "group6":[{"id":"group6-a","text":"大切にするよ"},{"id":"group6-b","text":"愛してる"}]
-        }
-
         self.word_map = {}
         self.speech_word_map = {}
         try:
@@ -46,9 +39,10 @@ class ResponseGenerator:
                 raw_text = item["text"]
                 self.word_map[int(item["id"])] = self.to_display_text(raw_text)
                 self.speech_word_map[int(item["id"])] = self.to_speech_text(raw_text)
+            self.load_card_rules()
             rospy.loginfo(f"succeeded in reading json: {len(self.word_map)} entries")
         except Exception as e:
-            rospy.logerr(f"failed to read json: {e}")
+            rospy.logerr(f"failed to read json (run bash/download_data.sh): {e}")
             return
 
         self.initial_card_map = {}
@@ -58,12 +52,6 @@ class ResponseGenerator:
                 self.initial_card_map[card["id"]] = self.to_display_text(card["text"])
                 self.initial_speech_card_map[card["id"]] = self.to_speech_text(card["text"])
 
-        self.modifier_texts = {"消すことのできない","濡れた","ぽっかり空いた","命よりも大切な","本当の","終わらない","強がりな","おしとやかな","幸せな","誰も知らない","美しい","可愛い","あの日見た","じゃじゃ馬な","まぶしい"}
-        self.adverb_texts = {"きっと","超","誰よりも","まるで","鬼のように","まったり","激しく","一瞬で","死ぬまで","これからもずっと","永久に","一緒に","スーパー","心から","マジ","世界一","絶対に","そろそろ"}
-        self.state_texts = {"幸せ","ロマンティック","バラ色","素敵","ハッピー","尊い","最高","メロメロ","永劫不滅"}
-        self.clause_texts = {"どんなに辛くても","神様がいるなら","苦しい時","悲しいとき","笑いながら","歩きながら","見つめられるだけで"}
-        self.predicate_texts = {"結ばれる","どきどきする","一緒の墓に入ろう","見てみたい","抱きしめたい","叫んでる","昂ぶる","守るよ","離さない","幸せにしてみせる","暮らさないか？","受け取ってほしい","我慢できないんだ","耐えられないんだ","失いたくないんだ","一生一緒だよ","夢中さ","求めるのさ","したいんだ","聞いてくれ","作ってくれないか？","埋めてくれるかい？","いてほしい","どうにかなってしまいそうだ","幻想曲を奏でよう","足手纏いになるなよ","決して忘れはしない","深淵の中で揺れ動く","導いてくれ","言ったはずだ","運命の糸を交わそう","我が身を焦がす","契約を結ばん"}
-
         self.pub_response = rospy.Publisher("/propose_game_response", String, queue_size=10)
         self.pub_scan_progress = rospy.Publisher("/propose_game_scan_progress", String, queue_size=10)
         self.set_state_srv = rospy.ServiceProxy("/set_kashiwagi_state", SetKashiwagiState)
@@ -72,6 +60,20 @@ class ResponseGenerator:
         rospy.Subscriber("/kashiwagi_state", String, self.state_callback, queue_size=1)
         rospy.loginfo("Propose Game Response Generator started")
         rospy.spin()
+
+    def load_card_rules(self):
+        with open(self.rules_path, encoding="utf-8") as f:
+            rules = json.load(f)
+        self.initial_cards = rules["initial_cards"]
+        self.modifier_texts = set(rules["modifier_texts"])
+        self.adverb_texts = set(rules["adverb_texts"])
+        self.state_texts = set(rules["state_texts"])
+        self.clause_texts = set(rules["clause_texts"])
+        self.predicate_texts = set(rules["predicate_texts"])
+        self.suffix_predicate_texts = set(rules["suffix_predicate_texts"])
+        self.sentence_endings = tuple(rules["sentence_endings"])
+        self.pair_rules = rules["pair_rules"]
+        self.triple_rules = rules["triple_rules"]
 
     def to_display_text(self, text):
         return re.sub(r"\{([^{}|]+)\|([^{}]+)\}", lambda m: m.group(1), text)
@@ -210,8 +212,7 @@ class ResponseGenerator:
         if card_id.startswith("group"):
             return False
         text = self.get_card_text(card_id)
-        endings = ("だよ","だね","だろ？","かな？","ないか？","くれ","ほしい","したいんだ","してみせる","するよ","愛してる","なのさ","なんだね","ですか？","変かな？","かもしれない","離さない","守るよ","一生一緒だよ","我慢できないんだ","耐えられないんだ","失いたくないんだ","夢中さ","そう思うだろ？","どうにかなってしまいそうだ","になってくれないか？","になりたいのさ","作ってくれないか？","受け取ってほしい","いてほしい","暮らさないか？","埋めてくれるかい？","聞いてくれ","ダメですか？","あったかいだろ？","求めるのさ","あげるよ","なり","止められん","砕け散るがいい","者よ","くれてやる","疼いてやがる","舞い踊る")
-        return text in self.predicate_texts or text.endswith(endings)
+        return text in self.predicate_texts or text.endswith(self.sentence_endings)
 
     def card_type(self, card_id):
         card_id = str(card_id)
@@ -221,7 +222,7 @@ class ResponseGenerator:
         if text in ["僕","君","我","汝"]: return "pronoun"
         if text in ["僕の","僕だけの","君の","君だけの"]: return "possessive"
         if text in ["僕を","僕に","君を","君に","僕と","君と","僕にとって","君にとって"]: return "case_phrase"
-        if not card_id.startswith("group") and (text.startswith("の") or text.startswith("にな") or text.startswith("に変") or text.startswith("にそっと") or text.startswith("って") or text in ["でしかない","しかない","みたいだね","なんだね","なり","は神すら止められん","で砕け散るがいい","に囚われし者よ","の半分をくれてやる","が疼いてやがる","と共に舞い踊る"]): return "suffix_predicate"
+        if not card_id.startswith("group") and (text.startswith("の") or text.startswith("にな") or text.startswith("に変") or text.startswith("にそっと") or text.startswith("って") or text in self.suffix_predicate_texts): return "suffix_predicate"
         if self.is_sentence_ending_card(card_id): return "predicate"
         if text in self.modifier_texts: return "modifier"
         if text in self.adverb_texts: return "adverb"
@@ -276,12 +277,8 @@ class ResponseGenerator:
         if a_text in ["君は","君が","君も"] and b_text in ["君","君の","君だけの"]: score -= 50.0
         if a_text in ["僕は","僕が","僕も"] and b_text in ["君の","君だけの","君を","君に","君にとって"]: score += 8.0
         if a_text in ["君を","君に","僕を","僕に"] and b_type in ["predicate","state"]: score += 8.0
-        if a_text in ["君と","僕と"] and b_text in ["一緒に","手を取り合って","これからもずっと"]: score += 8.0
-        if a_text == "同じ苗字" and b_text in ["になりたいのさ","になってくれないか？"]: score += 18.0
-        if a_text == "同じ苗字" and b_text == "を": score -= 35.0
-        if a_text == "美しい" and b_type == "noun": score += 8.0
-        if a_text == "メロメロ" and b_type == "noun": score -= 20.0
-        if a_text in ["最高","素敵","メロメロ","バラ色"] and b_type in ["noun","modifier"]: score -= 15.0
+        for rule in self.pair_rules:
+            if a_text in rule["a"] and (b_text in rule.get("b", []) or b_type in rule.get("b_types", [])): score += rule["score"]
         return score
 
     def triple_score(self, a, b, c):
@@ -297,8 +294,8 @@ class ResponseGenerator:
         if a_type in ["predicate","suffix_predicate"] and b_type in ["predicate","suffix_predicate"]: score -= 70.0
         if a_type == "subject" and b_type in ["subject","pronoun"]: score -= 50.0
         if a_type in ["predicate","suffix_predicate"] and b_type in ["subject","pronoun","possessive"]: score -= 70.0
-        if a_text == "同じ苗字" and b_text == "を" and c_text == "大切にするよ": score -= 70.0
-        if a_text == "美しい" and b_text == "同じ苗字" and c_text == "を": score -= 45.0
+        for rule in self.triple_rules:
+            if a_text in rule["a"] and b_text in rule["b"] and c_text in rule["c"]: score += rule["score"]
         return score
 
     def extension_score(self, prefix, next_id, total_len):
