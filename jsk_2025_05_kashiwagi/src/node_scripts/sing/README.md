@@ -35,6 +35,8 @@
 
 ### 1. 録音済みの曲をダウンロードする
 
+`bash bash/download_data.sh` でまとめて取得した場合、この手順は不要です（[データのダウンロード](../../../README.md#5-データのダウンロード)）。
+
 JSK の人は、[Google Drive のフォルダ](https://drive.google.com/drive/folders/1tResZlqayJv39ZyZa3Ft__fi7lW4hE3V?usp=sharing)から `my_songs/` の音源をダウンロードできます（アクセス権のある Google アカウントでのログインが必要です）。
 
 ダウンロードした mp3・wav を、`my_songs/` の直下に置きます。著作権のある曲を含むので、JSK の外に公開・再配布しないでください。
